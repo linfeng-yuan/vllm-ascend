@@ -1,0 +1,9 @@
+pr: 25
+entries:
+  - category: feature
+    text: >-
+      The opt-in enable_deepinfer_dspark_sampler mode applies a 1024-token
+      candidate distribution to both DSpark proposals and target sampling
+      and uses the original Ascend DeepInfer verification kernel.
+    model: DeepSeek V4.1 Flash
+    hardware: [A5]
