@@ -77,7 +77,7 @@ python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir "$out" "$root"
 shopt -s nullglob
 wheels=("$out"/vllm_ascend-*.whl)
 [[ ${#wheels[@]} == 1 ]]
-python3 -I -S tools/deepgemm/verify_install.py --wheel "${wheels[0]}"
+python3 -I -S tools/deepgemm/verify_install.py --projection-api --wheel "${wheels[0]}"
 python3 tools/flashmla/verify_install.py --wheel "${wheels[0]}"
 git rev-parse HEAD > "$out/source-commit.txt"
 (cd "$out" && sha256sum "$(basename "${wheels[0]}")" > SHA256SUMS)

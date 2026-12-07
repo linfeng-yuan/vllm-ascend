@@ -60,6 +60,11 @@ from vllm.v1.attention.backends.registry import AttentionBackendEnum
 assert AttentionBackendEnum.FLASHMLA_MEGA_ATTN_DSV41
 torch.npu.set_device(0)
 print("NPU preflight", torch.npu.current_device())
+from vllm_ascend.third_party.deepgemm import load_deepgemm
+native_dg = load_deepgemm()._C
+assert callable(native_dg.set_projection_cache_only)
+assert issubclass(native_dg.ProjectionCacheMiss, Exception)
+print("DeepGEMM projection cache API verified")
 for package in ("vllm", "vllm-ascend", "torch", "torch-npu", "tilelang", "tile_kernels", "deep_ep"):
     print(package, version(package))
 print("import paths", vllm.__file__, vllm_ascend.__file__, acl.__file__, EngramBuffer)

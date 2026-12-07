@@ -60,7 +60,9 @@ def build(source, build_dir):
         staged_source = Path(temp_dir) / "source"
         shutil.copytree(source, staged_source, ignore=shutil.ignore_patterns(".git", "build", "dist", "*.egg-info"))
         patch = Path(__file__).resolve().parents[2] / "csrc/deepgemm/projection_cache.patch"
-        subprocess.run(["git", "apply", str(patch)], cwd=staged_source, check=True)
+        # The staging directory can be inside the caller's Git worktree.
+        # Apply relative to the staged vendor source, not the parent repo.
+        subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(patch)], cwd=staged_source, check=True)
         subprocess.run(
             [sys.executable, "setup.py", "build", "--build-base", temp_dir, "--build-lib", str(staging)],
             cwd=staged_source,

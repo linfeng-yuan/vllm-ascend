@@ -15,6 +15,11 @@ def main() -> None:
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--artifacts-only", type=Path, metavar="PACKAGE_DIR", help="Check staged package files")
     modes.add_argument("--wheel", type=Path, help="Check the packaged files in a wheel")
+    parser.add_argument(
+        "--projection-api",
+        action="store_true",
+        help="Check that the compiled extension contains the FlashMLA projection cache interface",
+    )
     args = parser.parse_args()
 
     if args.wheel is not None:
@@ -26,12 +31,22 @@ def main() -> None:
         location = args.artifacts_only or Path(__file__).resolve().parents[2] / PACKAGE_PATH
         files = {file.relative_to(location).as_posix() for file in location.rglob("*") if file.is_file()}
 
-    if not any(f"_C{suffix}" in files for suffix in EXTENSION_SUFFIXES):
+    extension = next((f"_C{suffix}" for suffix in EXTENSION_SUFFIXES if f"_C{suffix}" in files), None)
+    if extension is None:
         raise RuntimeError(f"Missing bundled DeepGEMM native extension in {location}")
     for header in ("mega_mhc.hpp", "fp8_gemm.hpp"):
         if f"include/deep_gemm/{header}" not in files:
             raise RuntimeError(f"Missing DeepGEMM JIT header {header} in {location}")
 
+    if args.projection_api:
+        if args.wheel is not None:
+            with ZipFile(location) as wheel:
+                binary = wheel.read(f"{PACKAGE_PATH.as_posix()}/{extension}")
+        else:
+            binary = (location / extension).read_bytes()
+        for symbol in (b"set_projection_cache_only", b"ProjectionCacheMiss"):
+            if symbol not in binary:
+                raise RuntimeError(f"Missing DeepGEMM projection interface {symbol.decode()} in {location}")
     print(f"Verified bundled DeepGEMM files in {location}")
 
 
