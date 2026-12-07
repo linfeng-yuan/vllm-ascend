@@ -55,4 +55,11 @@ RUN source /usr/local/Ascend/ascend-toolkit/set_env.sh && \
     ls -l dist && \
     test -n "$(find vllm_ascend/_cann_ops_custom -name 'libcust_opmaster_rt2.0.so' -print -quit)"
 
+# Archive DeepEP as a companion wheel without passing it through the
+# vLLM-Ascend wheel variant generator. Upstream DeepEP targets aarch64.
+RUN if [ "$(uname -m)" = aarch64 ]; then \
+        source /usr/local/Ascend/ascend-toolkit/set_env.sh && \
+        bash vllm-ascend/tools/deepep/build.sh /workspace/vllm-ascend/dist/engram; \
+    fi
+
 CMD ["/bin/bash"]
