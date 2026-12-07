@@ -75,17 +75,25 @@ def dsa_v41_forward(
     hidden_states: torch.Tensor,
     output: torch.Tensor,
     layer_name: str,
+    activation: torch.Tensor | None = None,
+    gemm_scale: torch.Tensor | None = None,
 ) -> None:
     """Execute V4.1 attention behind an explicit graph side-effect boundary."""
     forward_context = get_forward_context()
     attn = forward_context.no_compile_layers[layer_name]
-    attn.v41_impl.forward(attn, None, hidden_states, output)
+    if activation is None:
+        attn.v41_impl.forward(attn, None, hidden_states, output)
+    else:
+        assert gemm_scale is not None
+        attn.v41_impl.forward(attn, None, hidden_states, output, packed_input=(activation, gemm_scale))
 
 
 def dsa_v41_forward_fake(
     hidden_states: torch.Tensor,
     output: torch.Tensor,
     layer_name: str,
+    activation: torch.Tensor | None = None,
+    gemm_scale: torch.Tensor | None = None,
 ) -> None:
     return None
 
@@ -484,7 +492,7 @@ class AscendDSAV41Impl:
     def _can_project_c2(self, compressor, hidden_states):
         return False
 
-    def _preprocess(self, attn, hidden_states, local_metadata, global_metadata):
+    def _preprocess(self, attn, hidden_states, local_metadata, global_metadata, *, packed_input=None):
         """Prepare rank-local queries and replicated caches.
 
         All projections use the same local hidden states and RoPE. Global
@@ -496,7 +504,10 @@ class AscendDSAV41Impl:
             if hidden_states.shape[0]
             else (None, None)
         )
-        fused_qkv = self._fused_qkv(attn, hidden_states, cos, sin, local_metadata)
+        if packed_input is None:
+            fused_qkv = self._fused_qkv(attn, hidden_states, cos, sin, local_metadata)
+        else:
+            fused_qkv = self._fused_qkv(attn, hidden_states, cos, sin, local_metadata, packed_input=packed_input)
         prefill_qkv = (
             self._project_prefill_qkv(attn, hidden_states, local_metadata)
             if fused_qkv is None and hidden_states.shape[0]
@@ -734,8 +745,13 @@ class AscendDSAV41Impl:
             # auxiliary quantizer's output would need a new stream wait here.
             dense_indexer = prepared_indexer
         self._write_compressed_caches(
-            attn, latent, source_cos, source_sin, global_metadata,
-            fused_positions=fused_positions, dense_indexer=dense_indexer,
+            attn,
+            latent,
+            source_cos,
+            source_sin,
+            global_metadata,
+            fused_positions=fused_positions,
+            dense_indexer=dense_indexer,
         )
 
     def _write_compressed_caches(

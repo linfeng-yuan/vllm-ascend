@@ -253,7 +253,7 @@ class AscendDSAV41FlashMLAImpl(AscendDSAV41Impl):
     def _pure_decode(swa):
         return swa.num_prefills == 0 and swa.num_decodes >= (swa.num_actual_reqs or swa.num_reqs)
 
-    def _fused_qkv(self, attn, hidden_states, cos, sin, local_metadata):
+    def _fused_qkv(self, attn, hidden_states, cos, sin, local_metadata, *, packed_input=None):
         from vllm_ascend.models.deepseek_v41.input_projections import DECODE_QKV_MAX_ROWS, project_decode_qkv
 
         if (
@@ -262,7 +262,9 @@ class AscendDSAV41FlashMLAImpl(AscendDSAV41Impl):
             and getattr(attn, "flashmla_decode_qkv", False)
             and self._pure_decode(local_metadata.swa)
         ):
-            return project_decode_qkv(self, attn, hidden_states, local_metadata.swa, local_metadata.positions)
+            return project_decode_qkv(
+                self, attn, hidden_states, local_metadata.swa, local_metadata.positions, packed_input=packed_input
+            )
         return None
 
     def _project_prefill_qkv(self, attn, hidden_states, local_metadata):
@@ -517,7 +519,7 @@ class AscendDSAV41FlashMLAImpl(AscendDSAV41Impl):
             if source is not None:
                 shared.flashmla_prefill_last_group = (source, group_index, group_geometry)
 
-    def forward(self, attn, positions, hidden_states, output=None):
+    def forward(self, attn, positions, hidden_states, output=None, *, packed_input=None):
         if output is None:
             output = torch.empty_like(hidden_states)
         context = get_forward_context()
@@ -539,7 +541,10 @@ class AscendDSAV41FlashMLAImpl(AscendDSAV41Impl):
             raise RuntimeError("FlashMLA fused Wo requires decode-only batches on the PD recompute worker")
 
         wait_for_kv_layer_from_connector(attn.v41_layer_name)
-        q, indexer = self._prepare_inputs_and_caches(attn, hidden_states, metadata, context.attn_metadata)
+        if packed_input is None:
+            q, indexer = self._prepare_inputs_and_caches(attn, hidden_states, metadata, context.attn_metadata)
+        else:
+            q, indexer = self._preprocess(attn, hidden_states, metadata, metadata, packed_input=packed_input)
         swa_cache = attn.dsa_attn.swa_cache_layer.kv_cache
         if run_attention:
             positions = metadata.positions[:num_tokens]

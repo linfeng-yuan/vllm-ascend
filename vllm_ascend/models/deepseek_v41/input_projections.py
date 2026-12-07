@@ -195,14 +195,18 @@ def prepare_flashmla_input_projections(layers):
             attn.register_buffer("packed_qkv_scale", packed_scale, persistent=False)
 
 
-def project_qkv(hidden_states, weight, weight_scale, *, prefill_quantize=None):
+def project_qkv(hidden_states, weight, weight_scale, *, prefill_quantize=None, packed_input=None):
     # The kernel consumes an M-aligned packed input. Truncate back to live rows
     # before metadata-based writes and before the Q-B projection.
     rows = hidden_states.shape[0]
-    source = F.pad(hidden_states, (0, 0, 0, -rows % MX_GROUP_SIZE)) if rows % MX_GROUP_SIZE else hidden_states
-    if prefill_quantize is None:
+    padded_rows = rows + (-rows % MX_GROUP_SIZE)
+    if packed_input is not None:
+        quantized, scale = packed_input
+        packed = (quantized[:padded_rows], scale[:padded_rows])
+    elif prefill_quantize is None:
         from tile_kernels.quant import per_token_cast  # type: ignore[import-not-found]
 
+        source = F.pad(hidden_states, (0, 0, 0, padded_rows - rows)) if rows != padded_rows else hidden_states
         packed = per_token_cast(
             source,
             fmt="e4m3",
@@ -213,21 +217,22 @@ def project_qkv(hidden_states, weight, weight_scale, *, prefill_quantize=None):
         )
     else:
         # Preserve Prefill's CANN scale selection and repack only the scale layout for DeepGEMM.
+        source = F.pad(hidden_states, (0, 0, 0, padded_rows - rows)) if rows != padded_rows else hidden_states
         quantized, scale = prefill_quantize(source)
         scale = scale.contiguous().view(torch.uint8).flatten(1).view(torch.int16).T.contiguous().T
         packed = (quantized, scale)
-    combined = source.new_empty((source.shape[0], Q_A_WIDTH + SWA_KV_WIDTH))
+    combined = hidden_states.new_empty((padded_rows, Q_A_WIDTH + SWA_KV_WIDTH))
     load_deepgemm().fp8_fp4_gemm_nt(packed, (weight, weight_scale), combined, recipe=(1, 1, MX_GROUP_SIZE))
     return combined[:rows].split((Q_A_WIDTH, SWA_KV_WIDTH), dim=-1)
 
 
-def project_decode_qkv(impl, attn, hidden_states, swa_metadata, positions):
+def project_decode_qkv(impl, attn, hidden_states, swa_metadata, positions, *, packed_input=None):
     from tile_kernels.quant import norm_forward_and_per_token_cast  # type: ignore[import-not-found]
 
     from vllm_ascend.attention.dsa_v41 import dsv4_dsa_overlap_stream
     from vllm_ascend.utils import npu_stream_switch
 
-    q_a, kv = project_qkv(hidden_states, attn.packed_qkv_weight, attn.packed_qkv_scale)
+    q_a, kv = project_qkv(hidden_states, attn.packed_qkv_weight, attn.packed_qkv_scale, packed_input=packed_input)
     aux_stream = dsv4_dsa_overlap_stream() if impl.multistream_dsv4_dsa_overlap else None
     if aux_stream is None:
         impl._write_decode_swa(attn, swa_metadata, kv, positions)

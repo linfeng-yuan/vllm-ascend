@@ -6,7 +6,8 @@ import torch
 import torch_npu  # noqa: F401
 
 from vllm_ascend.device.hardware_profile import supports_deepgemm_mega_mhc
-from vllm_ascend.models.deepseek_v41.mega_mhc import mega_mhc
+from vllm_ascend.models.deepseek_v41.input_projections import Q_A_WIDTH, SWA_KV_WIDTH, project_qkv
+from vllm_ascend.models.deepseek_v41.mega_mhc import mega_mhc, mega_mhc_qkv
 
 
 def test_bf16_mega_mhc_shifted_mix():
@@ -44,3 +45,37 @@ def test_bf16_mega_mhc_shifted_mix():
     expected_mixes = (2 * post_logits.sigmoid(), mixing, pre_logits.sigmoid() + eps)
     for output, expected in zip(outputs[2:], expected_mixes, strict=True):
         torch.testing.assert_close(output.cpu(), expected.expand_as(output), rtol=1e-4, atol=1e-5)
+
+
+def test_mega_mhc_gemm_scale_feeds_flashmla_qkv():
+    if not supports_deepgemm_mega_mhc():
+        pytest.skip("DeepGEMM MegaMHC requires an Ascend 950 with 32 Cube cores")
+
+    generator = torch.Generator().manual_seed(42)
+    rows, routes, hidden = 32, 4, 5120
+    mix_count = routes * (routes + 2)
+    inputs = (
+        torch.randn((rows, hidden), generator=generator).bfloat16(),
+        torch.randn((rows, routes, hidden), generator=generator).bfloat16(),
+        torch.rand((rows, routes), generator=generator),
+        torch.rand((rows, routes), generator=generator),
+        torch.rand((rows, routes, routes), generator=generator).softmax(-1),
+        torch.zeros(mix_count, routes * hidden),
+        torch.ones(3),
+        torch.linspace(-1, 1, mix_count),
+        torch.ones(hidden, dtype=torch.bfloat16),
+    )
+    args = (*(value.npu() for value in inputs), 1e-6, 1e-6, 20)
+    reference = mega_mhc(*args)
+    *fused, activation, gemm_scale = mega_mhc_qkv(*args)
+    for candidate, expected in zip(fused, reference, strict=True):
+        torch.testing.assert_close(candidate.cpu(), expected.cpu())
+
+    width = Q_A_WIDTH + SWA_KV_WIDTH
+    weight = torch.randn((width, hidden), generator=generator).to(torch.float8_e4m3fn).npu()
+    weight_scale = torch.full((hidden // 64, width), 0x7F7F, dtype=torch.int16, device="npu").T
+    expected_qkv = project_qkv(reference[1], weight, weight_scale)
+    candidate_qkv = project_qkv(fused[1], weight, weight_scale, packed_input=(activation, gemm_scale))
+    for candidate, expected in zip(candidate_qkv, expected_qkv, strict=True):
+        difference = (candidate.float() - expected.float()).norm() / expected.float().norm()
+        assert difference.item() < 0.05
