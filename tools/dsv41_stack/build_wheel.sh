@@ -14,6 +14,14 @@ if [[ -n ${CATLASS_REPO:-} ]]; then
     git -C "$catlass_dir" checkout --detach "$catlass_sha"
     [[ $(git -C "$catlass_dir" rev-parse HEAD) == "$catlass_sha" ]]
 fi
+if [[ -n ${CANN_THIRD_PARTY_DIR:-} ]]; then
+    # These are the packaging dependencies of the matching CANN image.
+    # The custom operators and the framework extensions are built below.
+    for dependency in abseil-cpp ascend_protobuf json makeself pkg; do
+        test -d "$CANN_THIRD_PARTY_DIR/$dependency"
+        cp -a "$CANN_THIRD_PARTY_DIR/$dependency" csrc/third_party/
+    done
+fi
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 source /usr/local/Ascend/nnal/atb/set_env.sh
 set -u
