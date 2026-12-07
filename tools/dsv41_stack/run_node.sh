@@ -12,10 +12,10 @@ local_ranks=${NPU_PER_NODE:-8}
 [[ $(git -C "$root" rev-parse HEAD) == "${RECIPE_COMMIT:-${STACK_COMMIT:?expected fork commit}}" ]]
 git -C "$root" diff --exit-code HEAD
 [[ ! -e /etc/hccl_rootinfo.json ]]
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy HCCL_INTRA_ROCE_ENABLE HCCL_ALGO PYTHONPATH
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 source /usr/local/Ascend/nnal/atb/set_env.sh
 set -u
-unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy HCCL_INTRA_ROCE_ENABLE HCCL_ALGO PYTHONPATH
 
 if [[ -n ${ENGRAM_RUNTIME_PRELOAD:-} ]]; then
     export LD_PRELOAD=$ENGRAM_RUNTIME_PRELOAD
@@ -53,6 +53,7 @@ mkdir -p "$DG_JIT_CACHE_DIR" "$EP_JIT_CACHE_DIR" "$TILELANG_CACHE_DIR" "$TRITON_
     if [[ -n ${VLLM_CORE_ARCHIVE:-} ]]; then sha256sum "$VLLM_CORE_ARCHIVE"; fi
     python3 - <<'PY'
 from importlib.metadata import version
+import acl
 import vllm
 import vllm_ascend
 from deep_ep import EngramBuffer
@@ -60,7 +61,7 @@ from vllm.v1.attention.backends.registry import AttentionBackendEnum
 assert AttentionBackendEnum.FLASHMLA_MEGA_ATTN_DSV41
 for package in ("vllm", "vllm-ascend", "torch", "torch-npu", "tilelang", "tile_kernels", "deep_ep"):
     print(package, version(package))
-print("import paths", vllm.__file__, vllm_ascend.__file__, EngramBuffer)
+print("import paths", vllm.__file__, vllm_ascend.__file__, acl.__file__, EngramBuffer)
 PY
 } | tee /state/provenance.txt
 
