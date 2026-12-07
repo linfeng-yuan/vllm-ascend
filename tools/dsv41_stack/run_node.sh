@@ -22,6 +22,7 @@ if [[ -n ${ENGRAM_RUNTIME_LIBRARY_PATH:-} ]]; then
     export LD_LIBRARY_PATH="$ENGRAM_RUNTIME_LIBRARY_PATH:$LD_LIBRARY_PATH"
 fi
 
+[[ $(cat "$wheel_dir/source-commit.txt") == "$STACK_COMMIT" ]]
 (cd "$wheel_dir" && sha256sum -c SHA256SUMS)
 shopt -s nullglob
 wheels=("$wheel_dir"/vllm_ascend-*.whl)

@@ -6,6 +6,14 @@ out=$(realpath -m "${2:?output wheel directory}")
 cd "$(dirname "$0")/../.."
 root=$PWD
 git diff --exit-code HEAD
+if [[ -n ${CATLASS_REPO:-} ]]; then
+    catlass_dir=csrc/third_party/catlass
+    catlass_sha=$(git rev-parse "HEAD:$catlass_dir")
+    git -C "$CATLASS_REPO" cat-file -e "$catlass_sha^{commit}"
+    git clone --local --no-checkout "$CATLASS_REPO" "$catlass_dir"
+    git -C "$catlass_dir" checkout --detach "$catlass_sha"
+    [[ $(git -C "$catlass_dir" rev-parse HEAD) == "$catlass_sha" ]]
+fi
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 source /usr/local/Ascend/nnal/atb/set_env.sh
 set -u
