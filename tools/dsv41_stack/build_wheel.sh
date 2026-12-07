@@ -10,7 +10,7 @@ if [[ -n ${CATLASS_REPO:-} ]]; then
     catlass_dir=csrc/third_party/catlass
     catlass_sha=$(git rev-parse "HEAD:$catlass_dir")
     git -C "$CATLASS_REPO" cat-file -e "$catlass_sha^{commit}"
-    git clone --local --no-checkout "$CATLASS_REPO" "$catlass_dir"
+    git clone --local --no-hardlinks --no-checkout "$CATLASS_REPO" "$catlass_dir"
     git -C "$catlass_dir" checkout --detach "$catlass_sha"
     [[ $(git -C "$catlass_dir" rev-parse HEAD) == "$catlass_sha" ]]
 fi
