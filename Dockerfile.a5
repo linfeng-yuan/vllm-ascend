@@ -23,7 +23,7 @@ WORKDIR /workspace
 
 # Install clang-15 (for triton-ascend)
 RUN apt-get update -y && \
-    apt-get install -y git vim wget curl protobuf-compiler libprotobuf-dev net-tools gcc g++ cmake numactl libnuma-dev libibverbs-dev libhiredis-dev clang-15 && \
+    apt-get install -y git vim wget curl protobuf-compiler libprotobuf-dev net-tools gcc g++ cmake numactl libnuma-dev libibverbs-dev libhiredis-dev clang-15 libdw-dev && \
     update-alternatives --install /usr/bin/clang clang /usr/bin/clang-15 20 && \
     update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-15 20 && \
     rm -rf /var/cache/apt/* && \
@@ -128,6 +128,9 @@ RUN source /usr/local/Ascend/ascend-toolkit/set_env.sh && \
         "torch==$(python3 -c 'from importlib.metadata import version; print(version("torch"))')" \
         "numpy==$(python3 -c 'from importlib.metadata import version; print(version("numpy"))')" && \
     python3 -m pip cache purge
+
+# Build the native HBM Engram dependency against this image's Torch and CANN.
+RUN if [ "$(uname -m)" = aarch64 ]; then bash /vllm-workspace/vllm-ascend/tools/deepep/install.sh; fi
 
 # Append `libascend_hal.so` path (devlib) to LD_LIBRARY_PATH
 RUN echo 'export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/lib' >> ~/.bashrc
