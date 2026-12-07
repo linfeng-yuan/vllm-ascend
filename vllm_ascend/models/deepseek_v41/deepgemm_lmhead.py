@@ -4,9 +4,7 @@
 
 import torch
 import torch_npu
-from vllm.logger import init_logger
-
-logger = init_logger(__name__)
+from vllm.logger import logger
 
 
 @torch.library.custom_op("dsv41_decode::local_vocab_bf16", mutates_args=(), device_types="npu")
