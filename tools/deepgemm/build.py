@@ -57,9 +57,13 @@ def build(source, build_dir):
     build_dir.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=build_dir) as temp_dir:
         staging = Path(temp_dir) / "python"
+        staged_source = Path(temp_dir) / "source"
+        shutil.copytree(source, staged_source, ignore=shutil.ignore_patterns(".git", "build", "dist", "*.egg-info"))
+        patch = Path(__file__).resolve().parents[2] / "csrc/deepgemm/projection_cache.patch"
+        subprocess.run(["git", "apply", str(patch)], cwd=staged_source, check=True)
         subprocess.run(
             [sys.executable, "setup.py", "build", "--build-base", temp_dir, "--build-lib", str(staging)],
-            cwd=source,
+            cwd=staged_source,
             env=native_build_env(),
             check=True,
         )

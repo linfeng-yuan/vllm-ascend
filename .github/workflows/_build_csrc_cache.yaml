@@ -217,17 +217,25 @@ jobs:
           # UV_EXTRA_INDEX_URL. Passing --extra-index-url here would replace it.
           uv pip install -r requirements-dev.txt
           if [[ "$SOC_VERSION" == ascend950* ]]; then
-            uv pip install -e '.[deepgemm]'
+            uv pip install -e '.[flashmla]'
           else
             uv pip install -e .
           fi
 
       - name: Verify csrc artifacts
+        env:
+          SOC_VERSION: ${{ fromJSON(inputs.target).soc_version }}
         run: |
           if ! find vllm_ascend -maxdepth 1 -name '*.so' -type f 2>/dev/null | grep -q .; then
             echo "::error::The csrc build does not contain a top-level shared library."
             exit 1
           fi
+          if [[ "$SOC_VERSION" == ascend950* ]]; then
+            source /usr/local/Ascend/ascend-toolkit/set_env.sh
+            arch=$(uname -i)
+            export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/Ascend/ascend-toolkit/latest/${arch}-linux/devlib
+            python3 tools/flashmla/verify_install.py
+                      fi
 
       - name: Verify packaged DeepGEMM (A5)
         if: startsWith(fromJSON(inputs.target).soc_version, 'ascend950')

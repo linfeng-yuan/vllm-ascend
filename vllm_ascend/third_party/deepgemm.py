@@ -30,15 +30,20 @@ def load_deepgemm():
     # into one process, even if the other package also targets NPU.
     if "deep_gemm" in sys.modules:
         raise RuntimeError("An external deep_gemm is already loaded; the bundled Ascend backend is required")
-    if not os.environ.get("DG_JIT_CACHE_DIR") and not os.environ.get("DJ_JIT_CACHE_DIR"):
+    cache_paths = os.environ.get("DG_JIT_CACHE_DIR") or os.environ.get("DJ_JIT_CACHE_DIR")
+    if not cache_paths:
         cache_dir = Path(vllm_envs.VLLM_CACHE_ROOT) / "deep_gemm" / "ascend"
         cache_dir.mkdir(parents=True, exist_ok=True)
-        os.environ["DG_JIT_CACHE_DIR"] = str(cache_dir)
+        cache_paths = str(cache_dir)
+    bundled_cache = Path(__file__).with_name("flashmla_projection_cache")
+    if bundled_cache.is_dir():
+        cache_paths = f"{cache_paths}{os.pathsep}{bundled_cache}"
+    os.environ["DG_JIT_CACHE_DIR"] = cache_paths
     try:
         module = importlib.import_module(_BUNDLED)
     except ModuleNotFoundError as exc:
         if exc.name == "tilelang":
-            raise RuntimeError("Install vllm-ascend[deepgemm] to provide DeepGEMM's TileLang dependency.") from exc
+            raise RuntimeError("Install vllm-ascend[flashmla] to provide DeepGEMM's TileLang dependency.") from exc
         if exc.name is None or not _BUNDLED.startswith(exc.name):
             raise
         raise RuntimeError(
