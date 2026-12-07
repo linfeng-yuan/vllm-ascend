@@ -33,7 +33,8 @@ if [[ ${NPU_LEGACY_PRIVILEGED:-0} == 1 ]]; then
 fi
 
 "${CONTAINER_RUNTIME:-docker}" run -d --name "${CONTAINER_NAME:-dsv41-1207-stack}" --net host --ipc host --memory 512g \
-    --cap-add SYS_NICE --cap-add IPC_LOCK --ulimit nofile=65536:524288 --ulimit memlock=-1:-1 \n    "${devices[@]}" "${runtime_args[@]}" \
+    --cap-add SYS_NICE --cap-add IPC_LOCK --ulimit nofile=65536:524288 --ulimit memlock=-1:-1 \
+    "${devices[@]}" "${runtime_args[@]}" \
     -v /usr/local/Ascend/driver:/usr/local/Ascend/driver:ro \
     -v "$stage:/stage:ro" -v "$state:/state" -v "$weights:/model:ro" -v "$deps:/deps:ro" \
     -e MODEL_PATH=/model -e NODE_DATA_IP -e DP_ADDRESS -e NPU_NIC_NAME -e STACK_COMMIT -e RECIPE_COMMIT -e NPU_PER_NODE \
