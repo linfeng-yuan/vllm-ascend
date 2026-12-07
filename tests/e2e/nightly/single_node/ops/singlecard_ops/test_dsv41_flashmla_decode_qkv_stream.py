@@ -59,8 +59,12 @@ def test_flashmla_decode_qkv_auxiliary_stream_replay():
     attn = SimpleNamespace(
         packed_qkv_weight=weight,
         packed_qkv_scale=scale,
-        q_norm=SimpleNamespace(weight=torch.ones(Q_A_WIDTH, device=device, dtype=torch.bfloat16), variance_epsilon=1e-6),
-        dsa_attn=SimpleNamespace(dsa_attn=SimpleNamespace(impl=SimpleNamespace(cv_wq_b=SimpleNamespace(matmul=q_b_matmul)))),
+        q_norm=SimpleNamespace(
+            weight=torch.ones(Q_A_WIDTH, device=device, dtype=torch.bfloat16), variance_epsilon=1e-6
+        ),
+        dsa_attn=SimpleNamespace(
+            dsa_attn=SimpleNamespace(impl=SimpleNamespace(cv_wq_b=SimpleNamespace(matmul=q_b_matmul)))
+        ),
         wq_b=SimpleNamespace(bias=None),
         head_dim=rotary_dim,
     )
