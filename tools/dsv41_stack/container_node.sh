@@ -22,6 +22,15 @@ for path in /dev/davinci_manager /dev/devmm_svm /dev/hisi_hdc /dev/uburma/* /dev
     if [[ -c $path ]]; then devices+=("--device=$path"); fi
 done
 runtime_args=()
+for path in /usr/local/Ascend/firmware /usr/local/dcmi /usr/local/bin/npu-smi /etc/ascend_install.info \
+    /etc/hdcBasic.cfg /etc/hccn.conf /etc/hixlep /lib/route.conf; do
+    if [[ -e $path ]]; then runtime_args+=(-v "$path:$path:ro"); fi
+done
+if [[ ${NPU_LEGACY_PRIVILEGED:-0} == 1 ]]; then
+    # Docker 18.09 driver initialization on the dedicated A5 hosts needs
+    # the established eight-card container mode. Use only with a full lease.
+    runtime_args+=(--privileged)
+fi
 for name in liburma_common.so.0 liburma.so.0; do
     if [[ -r /usr/lib64/$name ]]; then
         runtime_args+=(-v "$(realpath "/usr/lib64/$name"):/runtime/$name:ro")
