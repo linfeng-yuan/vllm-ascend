@@ -194,6 +194,14 @@ class build_and_install_aclnn(Command):
         pass
 
     def run(self):
+        if os.environ.get("VLLM_ASCEND_USE_VERIFIED_ACLNN") == "1":
+            op_api = get_path(
+                "vllm_ascend", "_cann_ops_custom", "vendors", "custom_transformer", "op_api", "lib", "libcust_opapi.so"
+            )
+            if not os.path.isfile(op_api):
+                raise RuntimeError("Verified ACLNN tree is missing its operator library")
+            print("Using the verified ACLNN build from this csrc tree.")
+            return
         try:
             print("Running bash build_aclnn.sh ...")
             subprocess.check_call(["bash", "csrc/build_aclnn.sh", ROOT_DIR, envs.SOC_VERSION])
@@ -305,6 +313,9 @@ class cmake_build_ext(build_ext):
         }
         CANN_SOC_VERSION = soc_version_map.get(envs.SOC_VERSION, envs.SOC_VERSION)
         cmake_args += [f"-DSOC_VERSION={CANN_SOC_VERSION}"]
+
+        if required_torch := os.environ.get("VLLM_ASCEND_BUILD_TORCH_VERSION"):
+            cmake_args.append(f"-DTORCH_REQUIRED_VERSION={required_torch}")
 
         # Override the base directory for FetchContent downloads to $ROOT/.deps
         # This allows sharing dependencies between profiles,

@@ -28,6 +28,21 @@ set -u
 export SOC_VERSION=${SOC_VERSION:-ascend950dt_9582}
 export MAX_JOBS=${MAX_JOBS:-12} CMAKE_BUILD_PARALLEL_LEVEL=${MAX_JOBS:-12}
 export TORCH_DEVICE_BACKEND_AUTOLOAD=0
+if [[ ${BUILD_PROFILE:-} == r220 ]]; then
+    python3 - <<'PY'
+from importlib.metadata import version
+assert version("torch") == "2.10.0+cpu"
+assert version("torch-npu") == "2.10.0.post7"
+PY
+    export VLLM_ASCEND_BUILD_TORCH_VERSION=2.10.0
+fi
+if [[ -n ${VERIFIED_ACLNN_AND_MANIFEST:-} ]]; then
+    aclnn=$(realpath "$VERIFIED_ACLNN_AND_MANIFEST")
+    (cd "$aclnn" && sha256sum -c SHA256SUMS)
+    [[ $(cat "$aclnn/csrc-tree.txt") == "$(git rev-parse HEAD:csrc)" ]]
+    tar -xzf "$aclnn/aclnn.tar.gz" -C "$root/vllm_ascend"
+    export VLLM_ASCEND_USE_VERIFIED_ACLNN=1
+fi
 export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:/usr/local/Ascend/ascend-toolkit/latest/$(uname -m)-linux/devlib"
 if [[ ! -r /usr/include/libelf.h || ! -r /usr/lib64/libdw.so ]]; then
     rpm_manifest="$root/tools/dsv41_stack/openeuler-24.03-sp4-aarch64.sha256"
