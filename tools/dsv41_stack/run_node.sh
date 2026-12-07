@@ -5,9 +5,11 @@ first_rank=${1:?first global rank, 0 or 8}
 wheel_dir=$(realpath "${2:?verified build output directory}")
 script_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(git -C "$script_dir" rev-parse --show-toplevel)
-[[ $first_rank == 0 || $first_rank == 8 ]]
+local_ranks=${NPU_PER_NODE:-8}
+[[ $local_ranks == 8 || $local_ranks == 16 ]]
+(( first_rank >= 0 && first_rank % local_ranks == 0 && first_rank + local_ranks <= 16 ))
 [[ $(git -C "$root" remote get-url origin) == https://github.com/linfeng-yuan/vllm-ascend.git ]]
-[[ $(git -C "$root" rev-parse HEAD) == "${STACK_COMMIT:?expected fork commit}" ]]
+[[ $(git -C "$root" rev-parse HEAD) == "${RECIPE_COMMIT:-${STACK_COMMIT:?expected fork commit}}" ]]
 git -C "$root" diff --exit-code HEAD
 [[ ! -e /etc/hccl_rootinfo.json ]]
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
@@ -23,6 +25,10 @@ if [[ -n ${ENGRAM_RUNTIME_LIBRARY_PATH:-} ]]; then
 fi
 
 [[ $(cat "$wheel_dir/source-commit.txt") == "$STACK_COMMIT" ]]
+if [[ -n ${RECIPE_COMMIT:-} ]]; then
+    # A node recipe can change only launch and profiling scripts.
+    git -C "$root" diff --exit-code "$STACK_COMMIT" "$RECIPE_COMMIT" -- . ':(exclude)tools/dsv41_stack'
+fi
 (cd "$wheel_dir" && sha256sum -c SHA256SUMS)
 shopt -s nullglob
 wheels=("$wheel_dir"/vllm_ascend-*.whl)
@@ -63,7 +69,7 @@ cleanup() {
     if ((${#pids[@]})); then kill -TERM "${pids[@]}" 2>/dev/null || true; fi
 }
 trap cleanup EXIT
-for ((rank=first_rank; rank<first_rank+8; rank++)); do
+for ((rank=first_rank; rank<first_rank+local_ranks; rank++)); do
     bash "$script_dir/serve_rank.sh" "$rank" >/state/rank"$rank".log 2>&1 &
     pids+=("$!")
 done

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 rank=${1:?global rank}
-device=$((rank % 8))
+device=$((rank % ${NPU_PER_NODE:-8}))
 local_ip=${NODE_DATA_IP:?node address on the HCCL data network}
 nic=${NPU_NIC_NAME:?HCCL data interface}
 export ASCEND_RT_VISIBLE_DEVICES=$device VLLM_HOST_IP=$local_ip HCCL_IF_IP=$local_ip

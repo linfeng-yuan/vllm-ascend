@@ -60,9 +60,9 @@ async def completion(session, endpoint, shared_tokens, rank, index, output, salt
 
 
 async def main(args):
-    endpoints = [f"http://{host}:{19400 + local_rank}" for host in args.hosts for local_rank in range(8)]
+    endpoints = [f"http://{host}:{19400 + local_rank}" for host in args.hosts for local_rank in range(args.ranks_per_host)]
     if len(endpoints) != 16:
-        raise ValueError("Use exactly two eight-card hosts for this recipe")
+        raise ValueError("Provide sixteen ranks in total")
     rng = random.Random(64128)
     shared = ",".join(str(rng.randrange(1000, 80999)) for _ in range(126976)).encode()
     connector = aiohttp.TCPConnector(limit=0, limit_per_host=args.bs + 8)
@@ -114,7 +114,8 @@ async def main(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--hosts", nargs=2, required=True)
+    parser.add_argument("--hosts", nargs="+", required=True)
+    parser.add_argument("--ranks-per-host", type=int, choices=(8, 16), default=8)
     parser.add_argument("--bs", type=int, choices=(8, 64), required=True)
     parser.add_argument("--salt", required=True)
     parser.add_argument("--seconds", type=float, default=1.5)
