@@ -55,6 +55,8 @@ if [[ ! -r /usr/include/libelf.h || ! -r /usr/lib64/libdw.so ]]; then
     rpm -Uvh "${packages[@]}"
 fi
 
+python3 -m pip install --no-index --no-deps --find-links "$assets" -r tools/deepgemm/requirements-build.txt
+
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 for project in deepgemm flashmla deepinfer deepselect deep-jit magic_enum; do
