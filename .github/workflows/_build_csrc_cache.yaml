@@ -235,7 +235,7 @@ jobs:
             arch=$(uname -i)
             export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/Ascend/ascend-toolkit/latest/${arch}-linux/devlib
             python3 tools/flashmla/verify_install.py
-                      fi
+          fi
 
       - name: Verify packaged DeepGEMM (A5)
         if: startsWith(fromJSON(inputs.target).soc_version, 'ascend950')

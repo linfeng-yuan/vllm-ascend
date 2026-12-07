@@ -314,6 +314,12 @@ class cmake_build_ext(build_ext):
         fc_base_dir = os.environ.get("FETCHCONTENT_BASE_DIR", fc_base_dir)
         cmake_args += ["-DFETCHCONTENT_BASE_DIR={}".format(fc_base_dir)]
 
+        # Permit offline builds from the same pinned source trees.
+        for dependency in ("FLASHMLA", "DEEPINFER", "DEEPSELECT"):
+            cmake_key = f"FETCHCONTENT_SOURCE_DIR_{dependency}"
+            if source_dir := os.environ.get(cmake_key):
+                cmake_args.append(f"-D{cmake_key}={os.path.abspath(source_dir)}")
+
         torch_npu_command = "python3 -m pip show torch-npu | grep '^Location:' | awk '{print $2}'"
         try:
             torch_npu_path = subprocess.check_output(torch_npu_command, shell=True).decode().strip()
