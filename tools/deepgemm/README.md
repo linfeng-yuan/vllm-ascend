@@ -13,6 +13,13 @@ in a supported 950 Torch/CANN build environment. For a local checkout, set
 `third-party/magic_enum` submodules. `FETCHCONTENT_BASE_DIR` controls the default
 download directory.
 
+The build applies `patches/paged-sparse-mqa-core-count.patch` to a private
+source copy. This extends the pinned revision's paged sparse MQA scheduler
+beyond 64 AIV ranges so C1 decode can use all 36 AICs on Ascend 950DT.
+Both the host extension and packaged JIT headers use the patched copy;
+`DEEPGEMM_SRC_DIR` is left unchanged. Remove this patch when the upstream
+DeepGEMM-Ascend pin includes the dynamic range scan and capacity checks.
+
 The A5 Dockerfiles install GCC with C++20 `<format>` support and elfutils headers.
 An explicit `CXX` overrides automatic compiler selection for DeepGEMM. The
 native setup generates Python stubs using the two parser packages in
