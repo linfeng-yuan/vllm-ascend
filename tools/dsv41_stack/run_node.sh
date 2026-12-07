@@ -17,11 +17,12 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 source /usr/local/Ascend/nnal/atb/set_env.sh
 set -u
 
-if [[ -n ${ENGRAM_RUNTIME_PRELOAD:-} ]]; then
-    export LD_PRELOAD=$ENGRAM_RUNTIME_PRELOAD
+if [[ -n ${ENGRAM_STDCXX:-} ]]; then
+    test -r "$ENGRAM_STDCXX"
+    export LD_PRELOAD="$ENGRAM_STDCXX${LD_PRELOAD:+:$LD_PRELOAD}"
 fi
 if [[ -n ${ENGRAM_RUNTIME_LIBRARY_PATH:-} ]]; then
-    export LD_LIBRARY_PATH="$ENGRAM_RUNTIME_LIBRARY_PATH:$LD_LIBRARY_PATH"
+    export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$ENGRAM_RUNTIME_LIBRARY_PATH"
 fi
 
 [[ $(cat "$wheel_dir/source-commit.txt") == "$STACK_COMMIT" ]]
@@ -54,11 +55,14 @@ mkdir -p "$DG_JIT_CACHE_DIR" "$EP_JIT_CACHE_DIR" "$TILELANG_CACHE_DIR" "$TRITON_
     python3 - <<'PY'
 from importlib.metadata import version
 import acl
+import torch
 import vllm
 import vllm_ascend
 from deep_ep import EngramBuffer
 from vllm.v1.attention.backends.registry import AttentionBackendEnum
 assert AttentionBackendEnum.FLASHMLA_MEGA_ATTN_DSV41
+torch.npu.set_device(0)
+print("NPU preflight", torch.npu.current_device())
 for package in ("vllm", "vllm-ascend", "torch", "torch-npu", "tilelang", "tile_kernels", "deep_ep"):
     print(package, version(package))
 print("import paths", vllm.__file__, vllm_ascend.__file__, acl.__file__, EngramBuffer)

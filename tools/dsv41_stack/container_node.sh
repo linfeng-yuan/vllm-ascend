@@ -43,7 +43,7 @@ done
     -v "$stage:/stage:ro" -v "$state:/state" -v "$weights:/model:ro" -v "$deps:/deps:ro" \
     -e MODEL_PATH=/model -e NODE_DATA_IP -e DP_ADDRESS -e NPU_NIC_NAME -e STACK_COMMIT -e RECIPE_COMMIT -e NPU_PER_NODE \
     -e GPU_MEMORY_UTILIZATION -e DEEPEP_WHEEL -e TILEKERNELS_WHEEL -e VLLM_CORE_ARCHIVE \
-    -e ENGRAM_RUNTIME_PRELOAD -e ENGRAM_RUNTIME_LIBRARY_PATH \
+    -e ENGRAM_STDCXX -e ENGRAM_RUNTIME_LIBRARY_PATH \
     --entrypoint bash "$image" -c '
     set -euo pipefail
     mkdir /state/fork
