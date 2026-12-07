@@ -132,6 +132,54 @@ def test_deferred_metadata_keeps_compressor_state_outside_graph(in_graph, stage)
     assert builder.take_device_metadata_tasks() == ()
 
 
+@pytest.mark.parametrize(
+    "overrides,expected_qli",
+    [
+        ({}, False),
+        ({"use_deepselect": False}, True),
+        ({"in_graph": False}, True),
+        ({"full_graph": False}, True),
+        ({"num_prefills": 1}, True),
+        ({"num_reqs": 0}, True),
+        ({"num_input_tokens": 0}, True),
+        ({"max_cache_seq_len": 0}, True),
+        ({"pipeline_parallel_size": 2}, True),
+        ({"prefill_context_parallel_size": 2}, True),
+        ({"decode_context_parallel_size": 2}, True),
+    ],
+)
+def test_qli_metadata_is_only_skipped_for_deepselect_decode_graph(monkeypatch, overrides, expected_qli):
+    builder_cls = dsa_v41.AscendDSAV41IndexerMetadataBuilder
+    builder = builder_cls.__new__(builder_cls)
+    builder._device_metadata_in_graph = overrides.get("in_graph", True)
+    builder.vllm_config = SimpleNamespace(
+        parallel_config=SimpleNamespace(
+            pipeline_parallel_size=overrides.get("pipeline_parallel_size", 1),
+            prefill_context_parallel_size=overrides.get("prefill_context_parallel_size", 1),
+            decode_context_parallel_size=overrides.get("decode_context_parallel_size", 1),
+        ),
+    )
+    monkeypatch.setattr(dsa_v41, "_use_deepselect_indexer", lambda config: overrides.get("use_deepselect", True))
+    builder._prepare_query_inputs = Mock()
+    builder._build_qli_metadata = Mock()
+    common = SimpleNamespace()
+    req = SimpleNamespace(
+        num_prefills=overrides.get("num_prefills", 0),
+        num_reqs=overrides.get("num_reqs", 8),
+        num_input_tokens=overrides.get("num_input_tokens", 32),
+        max_cache_seq_len=overrides.get("max_cache_seq_len", 1024),
+    )
+    full_graph_mode = overrides.get("full_graph", True)
+
+    builder._build_indexer_query(common, req, full_graph_mode=full_graph_mode)
+
+    builder._prepare_query_inputs.assert_called_once_with(common, req, full_graph_mode=full_graph_mode)
+    if expected_qli:
+        builder._build_qli_metadata.assert_called_once_with(common, req, full_graph_mode=full_graph_mode)
+    else:
+        builder._build_qli_metadata.assert_not_called()
+
+
 @pytest.mark.parametrize("in_graph", [False, True])
 @pytest.mark.parametrize("num_actual_tokens", [0, 2])
 def test_a5_qli_preserves_graph_mode_after_defer_scope(monkeypatch, in_graph, num_actual_tokens):

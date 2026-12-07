@@ -2023,17 +2023,20 @@ class AscendDSAV41SWAMetadataBuilder(AscendDSAV41AttentionMetadataBuilder):
 class AscendDSAV41IndexerMetadataBuilder(AscendDSAV41AttentionMetadataBuilder):
     """Indexer: QLI queries and compressed index-cache writes, without SMLA."""
 
+    def _can_prepare_mqa_in_graph(self) -> bool:
+        if not self._device_metadata_in_graph or not _use_deepselect_indexer(self.vllm_config):
+            return False
+        parallel = self.vllm_config.parallel_config
+        return (
+            parallel.pipeline_parallel_size == 1
+            and parallel.prefill_context_parallel_size == 1
+            and parallel.decode_context_parallel_size == 1
+        )
+
     def prepare_step_metadata(self, attn_metadata, layer_names, rows, prepared_metadata_ids):
         # Target MRV2 captures this producer and its event in the same graph as
         # the consumer. Other runners keep their existing per-layer ABI.
-        if not self._device_metadata_in_graph or not _use_deepselect_indexer(self.vllm_config):
-            return
-        parallel = self.vllm_config.parallel_config
-        if (
-            parallel.pipeline_parallel_size != 1
-            or parallel.prefill_context_parallel_size != 1
-            or parallel.decode_context_parallel_size != 1
-        ):
+        if not self._can_prepare_mqa_in_graph():
             return
         if id(attn_metadata) in prepared_metadata_ids:
             return
@@ -2041,7 +2044,6 @@ class AscendDSAV41IndexerMetadataBuilder(AscendDSAV41AttentionMetadataBuilder):
         from vllm_ascend.models.deepseek_v41.mixed_quant_attention import prepare_mqa_sources
 
         config = self.vllm_config.model_config.hf_text_config
-        # Separate from the legacy QLI event on the same INDEXER stream.
         group = id(self)
         prepare = prepare_mqa_sources(
             attn_metadata, group, int(_config_value(config, "index_n_heads")), int(_config_value(config, "index_topk"))
@@ -2062,6 +2064,17 @@ class AscendDSAV41IndexerMetadataBuilder(AscendDSAV41AttentionMetadataBuilder):
 
     def _build_indexer_query(self, common, req: AscendDSAV41Metadata, **kwargs) -> None:
         self._prepare_query_inputs(common, req, **kwargs)
+        # A nonempty full-graph decode with index rows quantizes Q before
+        # selecting via paged MQA. No CANN QLI consumer runs in that graph.
+        if (
+            kwargs.get("full_graph_mode", False)
+            and req.num_prefills == 0
+            and req.num_reqs > 0
+            and req.num_input_tokens > 0
+            and req.max_cache_seq_len > 0
+            and self._can_prepare_mqa_in_graph()
+        ):
+            return
         self._build_qli_metadata(common, req, **kwargs)
 
     def _build_qli_metadata(self, common, req: AscendDSAV41Metadata, **kwargs) -> None:
