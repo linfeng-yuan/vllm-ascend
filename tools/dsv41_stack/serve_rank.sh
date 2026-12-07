@@ -15,7 +15,9 @@ export VLLM_RPC_TIMEOUT=3600000 VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS=30000
 export PROMETHEUS_MULTIPROC_DIR="/state/metrics-$rank"
 mkdir -p "$PROMETHEUS_MULTIPROC_DIR" /state/profile
 
-compile='{"cudagraph_mode":"FULL_DECODE_ONLY","cudagraph_capture_sizes":[4,8,16,32,64,128,256],"max_cudagraph_capture_size":256}'
+# Torch 2.10 Dynamo cannot trace the FlashMLA Prefill epoch object.
+# Keep the full Decode ACLGraph while skipping Dynamo compilation.
+compile='{"mode":0,"cudagraph_mode":"FULL_DECODE_ONLY","cudagraph_capture_sizes":[4,8,16,32,64,128,256],"max_cudagraph_capture_size":256}'
 spec='{"num_speculative_tokens":3,"method":"dspark","enforce_eager":false,"rejection_sample_method":"synthetic","synthetic_acceptance_length":3.25}'
 kv='{"kv_connector":"DecodeBenchConnector","kv_role":"kv_consumer","kv_connector_extra_config":{"fill_mean":0.0,"fill_std":0.0,"startup_fill":true}}'
 engram='{"cpu_offload":false,"dp_shared_memory":false,"embedding_across_dp":true}'
