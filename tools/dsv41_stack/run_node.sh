@@ -21,9 +21,6 @@ if [[ -n ${ENGRAM_STDCXX:-} ]]; then
     test -r "$ENGRAM_STDCXX"
     export LD_PRELOAD="$ENGRAM_STDCXX${LD_PRELOAD:+:$LD_PRELOAD}"
 fi
-if [[ -n ${ENGRAM_RUNTIME_LIBRARY_PATH:-} ]]; then
-    export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$ENGRAM_RUNTIME_LIBRARY_PATH"
-fi
 
 [[ $(cat "$wheel_dir/source-commit.txt") == "$STACK_COMMIT" ]]
 if [[ -n ${RECIPE_COMMIT:-} ]]; then

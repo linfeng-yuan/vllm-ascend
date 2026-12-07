@@ -31,19 +31,14 @@ if [[ ${NPU_LEGACY_PRIVILEGED:-0} == 1 ]]; then
     # the established eight-card container mode. Use only with a full lease.
     runtime_args+=(--privileged)
 fi
-for name in liburma_common.so.0 liburma.so.0; do
-    if [[ -r /usr/lib64/$name ]]; then
-        runtime_args+=(-v "$(realpath "/usr/lib64/$name"):/runtime/$name:ro")
-    fi
-done
 
 "${CONTAINER_RUNTIME:-docker}" run -d --name "${CONTAINER_NAME:-dsv41-1207-stack}" --net host --ipc host --memory 512g \
-    --cap-add SYS_NICE "${devices[@]}" "${runtime_args[@]}" \
+    --cap-add SYS_NICE --cap-add IPC_LOCK --ulimit nofile=65536:524288 --ulimit memlock=-1:-1 \n    "${devices[@]}" "${runtime_args[@]}" \
     -v /usr/local/Ascend/driver:/usr/local/Ascend/driver:ro \
     -v "$stage:/stage:ro" -v "$state:/state" -v "$weights:/model:ro" -v "$deps:/deps:ro" \
     -e MODEL_PATH=/model -e NODE_DATA_IP -e DP_ADDRESS -e NPU_NIC_NAME -e STACK_COMMIT -e RECIPE_COMMIT -e NPU_PER_NODE \
     -e GPU_MEMORY_UTILIZATION -e DEEPEP_WHEEL -e TILEKERNELS_WHEEL -e VLLM_CORE_ARCHIVE \
-    -e ENGRAM_STDCXX -e ENGRAM_RUNTIME_LIBRARY_PATH \
+    -e ENGRAM_STDCXX \
     --entrypoint bash "$image" -c '
     set -euo pipefail
     mkdir /state/fork
