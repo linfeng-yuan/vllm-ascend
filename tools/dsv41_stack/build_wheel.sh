@@ -14,7 +14,14 @@ export MAX_JOBS=${MAX_JOBS:-12} CMAKE_BUILD_PARALLEL_LEVEL=${MAX_JOBS:-12}
 export TORCH_DEVICE_BACKEND_AUTOLOAD=0
 export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:/usr/local/Ascend/ascend-toolkit/latest/$(uname -m)-linux/devlib"
 if [[ ! -r /usr/include/libelf.h || ! -r /usr/lib64/libdw.so ]]; then
-    bash tools/deepgemm/install_build_deps.sh
+    rpm_manifest="$root/tools/dsv41_stack/openeuler-24.03-sp4-aarch64.sha256"
+    (cd "$assets" && sha256sum -c "$rpm_manifest")
+    packages=()
+    while read -r digest filename; do
+        packages+=("$assets/$filename")
+    done < "$rpm_manifest"
+    rpm -Uvh --test "${packages[@]}"
+    rpm -Uvh "${packages[@]}"
 fi
 
 scratch=$(mktemp -d)
