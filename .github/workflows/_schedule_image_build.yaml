@@ -193,6 +193,7 @@ jobs:
         path: |
           vllm_ascend/_cann_ops_custom
           vllm_ascend/*.so
+          vllm_ascend/third_party/deep_select
           vllm_ascend/lib
           vllm_ascend/include
           ${{ contains(steps.get_base_image_tag.outputs.BASE_IMAGE_TAG, '-950-') && 'vllm_ascend/third_party/deep_gemm' || '' }}

@@ -390,7 +390,7 @@ class cmake_build_ext(build_ext):
 
             for root, dirs, files in os.walk(self.build_temp):
                 if root == self.build_temp:
-                    dirs[:] = [name for name in dirs if name not in ("flashmla_C", "deepgemm_C")]
+                    dirs[:] = [name for name in dirs if name not in ("flashmla_C", "deepgemm_C", "deepselect_C")]
                 for file in files:
                     if file.endswith(".so"):
                         src_path = os.path.join(root, file)
@@ -431,7 +431,7 @@ class cmake_build_ext(build_ext):
             shutil.copy2(os.path.join(src, "_flashmla_C.so"), dest)
             leaf_dir = os.path.join("include", "flashmla_kv")
             shutil.copytree(os.path.join(src, leaf_dir), os.path.join(dest, leaf_dir), dirs_exist_ok=True)
-            for directory in ("deep_gemm", "flashmla_projection_cache"):
+            for directory in ("deep_gemm", "deep_select", "flashmla_projection_cache"):
                 bundled = os.path.join("third_party", directory)
                 if os.path.isdir(os.path.join(src, bundled)):
                     shutil.copytree(os.path.join(src, bundled), os.path.join(dest, bundled), dirs_exist_ok=True)
@@ -544,8 +544,13 @@ setup(
         "Topic :: Scientific/Engineering :: Artificial Intelligence",
         "Topic :: Scientific/Engineering :: Information Analysis",
     ],
-    # CMake stages the complete native package only for a matching target.
-    packages=find_packages(exclude=("docs", "examples", "tests*", "csrc", "vllm_ascend.third_party.deep_gemm*")),
+    # CMake stages complete native packages only for matching targets.
+    packages=find_packages(
+        exclude=(
+            "docs", "examples", "tests*", "csrc",
+            "vllm_ascend.third_party.deep_gemm*", "vllm_ascend.third_party.deep_select*",
+        )
+    ),
     package_data={
         "vllm_ascend.observability.ms_metrics": ["config/*.yaml"],
     },
