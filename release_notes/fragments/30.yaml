@@ -1,0 +1,4 @@
+pr: 30
+entries:
+  - category: performance
+    text: DeepSeek V4.1 Flash on Ascend 950 can use a combined query and sliding-window KV projection for DSpark Decode with FlashMLA and compatible precompiled kernels.

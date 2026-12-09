@@ -155,7 +155,7 @@ def pack_qkv_weights(qa, kv):
     return packed_weight, packed_scale
 
 
-def prepare_flashmla_input_projections(layers):
+def prepare_flashmla_input_projections(layers, *, decode_only=False):
     for layer in layers:
         if not hasattr(layer, "self_attn"):
             continue
@@ -172,7 +172,8 @@ def prepare_flashmla_input_projections(layers):
         qa, kv = projections.cv_wq_a, projections.cv_wkv
         qa_scheme, kv_scheme = qa._mxfp8_quant_method, kv._mxfp8_quant_method
         attn.flashmla_prefill_qkv = (
-            coverage.prefill_qkv
+            not decode_only
+            and coverage.prefill_qkv
             and not (qa._has_communication or kv._has_communication)
             and qa_scheme is not None
             and kv_scheme is not None

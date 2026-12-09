@@ -648,6 +648,11 @@ class DSparkDeepseekV41ForCausalLM(torch.nn.Module, DeepseekV41MixtureOfExperts,
                 weight_loader(param, loaded_weight)
                 loaded_params.add(name)
 
+        if self.model.vllm_config.attention_config.backend is AttentionBackendEnum.FLASHMLA_MEGA_ATTN_DSV41:
+            from vllm_ascend.models.deepseek_v41.input_projections import prepare_flashmla_input_projections
+
+            prepare_flashmla_input_projections(self.model.layers.values(), decode_only=True)
+
         logger.info_once("DSpark draft model loaded: %d params", len(loaded_params))
         return loaded_params
 
