@@ -10,7 +10,7 @@ from vllm.distributed import get_dp_group, get_ep_group, get_tensor_model_parall
 from vllm.forward_context import BatchDescriptor, get_forward_context, set_forward_context
 from vllm.logger import logger
 
-from vllm_ascend.ascend_config import get_ascend_config, is_mega_moe_supported
+from vllm_ascend.ascend_config import AscendConfig, get_ascend_config, is_mega_moe_supported
 from vllm_ascend.device.hardware_profile import (
     HardwareCapability,
     MoECommPolicy,
@@ -409,6 +409,13 @@ def _select_fused_or_capacity_moe_comm_method(
     return MoECommType.ALLTOALL
 
 
+def use_deepgemm_mega_moe(ascend_config: AscendConfig) -> bool:
+    return (
+        getattr(ascend_config, "deepgemm_mega_moe", False)
+        and getattr(get_ep_group(), "_deepgemm_supported", False) is True
+    )
+
+
 def _select_capacity_and_world_size_moe_comm_method(
     num_tokens: int,
     vllm_config: VllmConfig,
@@ -416,10 +423,11 @@ def _select_capacity_and_world_size_moe_comm_method(
     is_draft_model: bool = False,
     draft_moe_quant_type: QuantType = QuantType.NONE,
 ) -> MoECommType:
-    if get_ascend_config().deepgemm_mega_moe and getattr(get_ep_group(), "_deepgemm_supported", False) is True:
+    ascend_config = get_ascend_config()
+    if use_deepgemm_mega_moe(ascend_config):
         if not is_draft_model or draft_moe_quant_type == QuantType.W4A8MXFP:
             return MoECommType.FUSED_MC2
-    if get_ascend_config().enable_fused_mc2 == 1:
+    if ascend_config.enable_fused_mc2 == 1:
         if is_mega_moe_supported():
             if is_draft_model and draft_moe_quant_type not in A5_SUPPORT_MEGA_MOE_QUANT_TYPES:
                 # The A5 mega moe (FUSED_MC2) operator only supports a subset of

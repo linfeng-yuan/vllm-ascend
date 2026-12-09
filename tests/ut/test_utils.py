@@ -1001,6 +1001,45 @@ def test_projection_tp_dp_coordination_for_moe_target_and_draft(monkeypatch, qkv
     assert utils.should_skip_allreduce_across_dp_group(config, is_draft_model=is_draft) is expect_skip
 
 
+@pytest.mark.parametrize(
+    "deepgemm_requested,device_supported,recompute,is_draft,comm_alg,expect_skip",
+    [
+        (True, True, True, False, "fullmesh", True),
+        (True, False, True, False, "fullmesh", False),
+        (False, True, True, False, "fullmesh", False),
+        (True, True, False, False, "fullmesh", False),
+        (True, True, True, True, "fullmesh", False),
+        (True, True, True, False, "hierarchy", False),
+    ],
+)
+def test_deepgemm_target_dp_skip_with_cann_available(
+    monkeypatch, deepgemm_requested, device_supported, recompute, is_draft, comm_alg, expect_skip
+):
+    config = SimpleNamespace(
+        kv_transfer_config=SimpleNamespace(is_kv_consumer=True),
+        scheduler_config=SimpleNamespace(max_num_batched_tokens=1024),
+        compilation_config=SimpleNamespace(cudagraph_mode=SimpleNamespace(separate_routine=lambda: True)),
+    )
+    ascend = SimpleNamespace(
+        deepgemm_mega_moe=deepgemm_requested,
+        get_mc2_comm_alg=lambda: comm_alg,
+        scheduler_config=SimpleNamespace(recompute_scheduler_enable=recompute),
+        finegrained_tp_config=FinegrainedTPConfig(),
+    )
+    monkeypatch.setattr(utils, "get_ascend_config", lambda: ascend)
+    monkeypatch.setattr(
+        ascend_forward_context, "get_ep_group", lambda: SimpleNamespace(_deepgemm_supported=device_supported)
+    )
+    monkeypatch.setattr(utils, "is_mega_moe_supported", lambda: True)
+    monkeypatch.setattr(utils, "is_moe_model", lambda _: True)
+    monkeypatch.setattr(utils, "is_drafter_moe_model", lambda _: True)
+    monkeypatch.setattr(utils, "get_potential_max_tokens", lambda: 256)
+    monkeypatch.setattr(ascend_forward_context, "use_cann_megamoe", lambda _: True)
+    monkeypatch.setattr(ascend_forward_context, "select_moe_comm_method", lambda *_: MoECommType.FUSED_MC2)
+
+    assert utils.should_skip_allreduce_across_dp_group(config, is_draft_model=is_draft) is expect_skip
+
+
 @pytest.mark.parametrize("lmhead", [False, True])
 @pytest.mark.parametrize("dcp", [1, 2])
 def test_requires_lmhead_dp_sync_is_scoped_to_v2_reduced_padding(monkeypatch, lmhead, dcp):

@@ -1511,11 +1511,16 @@ def should_skip_allreduce_across_dp_group(vllm_config: VllmConfig, is_draft_mode
     this is cheap and avoids id-reuse / stale-cache / init-ordering hazards.
     """
     ascend_config = get_ascend_config()
-    # 1. When mc2_comm_alg == "hierarchy", dispatch/combine op don't support dynamic bs;
-    # 2. When use mega_moe, op don't support dynamic global_bs;
-    # we need to do allreduce and pad token across dp every step.
-    # TODO(zzzzwwjj): remove it when op can support dynamic bs.
-    if ascend_config.get_mc2_comm_alg() == "hierarchy" or is_mega_moe_supported():
+    if ascend_config.get_mc2_comm_alg() == "hierarchy":
+        return False
+
+    from vllm_ascend.ascend_forward_context import select_moe_comm_method, use_cann_megamoe, use_deepgemm_mega_moe
+
+    # On the target path, a supported DeepGEMM backend takes precedence over
+    # CANN FUSED_MC2 and dispatches rank-local rows without uniform padding.
+    # Draft MoE can still use CANN depending on its layer quantization.
+    deepgemm_target = not is_draft_model and use_deepgemm_mega_moe(ascend_config)
+    if not deepgemm_target and is_mega_moe_supported():
         return False
 
     # For dense models, since we don't actually need dp communication, we simply skip it.
@@ -1537,10 +1542,9 @@ def should_skip_allreduce_across_dp_group(vllm_config: VllmConfig, is_draft_mode
     if not is_kv_consumer:
         return False
 
-    from vllm_ascend.ascend_forward_context import select_moe_comm_method, use_cann_megamoe
     from vllm_ascend.ops.fused_moe.moe_comm_method import MoECommType
 
-    if use_cann_megamoe(vllm_config):
+    if not deepgemm_target and use_cann_megamoe(vllm_config):
         return False
 
     def needs_mc2(n: int) -> bool:
