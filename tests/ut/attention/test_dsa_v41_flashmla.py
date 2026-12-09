@@ -9,7 +9,6 @@ import pytest
 import torch
 from vllm.config import AttentionConfig, CUDAGraphMode
 from vllm.v1.worker.workspace import WorkspaceManager
-
 from vllm_ascend import utils
 from vllm_ascend.attention import dsa_v41, dsa_v41_flashmla
 from vllm_ascend.attention.context_parallel import dsa_v41_cp
@@ -392,12 +391,16 @@ def test_flashmla_prefill_batches_indices_and_reuses_long_kv(monkeypatch, budget
     positions = torch.tensor([5, 6, 8])
     swa_cache = torch.empty((4, 4, 1, 1))
     long_cache = torch.empty((4, 2, 1, 1))
+    query_start_loc = torch.tensor([0, 2, 2, 3])
+    seq_lens = torch.tensor([7, 3, 9])
     metadata = SimpleNamespace(
         swa=SimpleNamespace(
             num_actual_reqs=3,
             num_reqs=3,
-            query_start_loc_cpu=torch.tensor([0, 2, 2, 3]),
-            seq_lens_cpu=torch.tensor([7, 3, 9]),
+            query_start_loc_cpu=query_start_loc,
+            seq_lens_cpu=seq_lens,
+            query_start_loc=query_start_loc,
+            seq_lens=seq_lens,
             block_table=torch.tensor([[3, 1, 0], [0, 0, 0], [3, 2, 0]]),
         ),
         attention=SimpleNamespace(compress_ratio=2, block_table=torch.tensor([[2, 0], [0, 0], [1, 3]])),
@@ -407,6 +410,43 @@ def test_flashmla_prefill_batches_indices_and_reuses_long_kv(monkeypatch, budget
     monkeypatch.setattr(torch.npu, "current_stream", lambda _: SimpleNamespace(npu_stream=1))
     gathers = []
     launches = []
+    builds = []
+
+    def segments(table, req, first, end, base, page_rows):
+        for page in range(first // page_rows, (end + page_rows - 1) // page_rows):
+            offset = page * page_rows
+            left = max(0, first - offset)
+            yield [int(table[req, page]), left, min(end - offset, page_rows), base + offset + left - first]
+
+    def build_plan(query, seq, swa_table, long_table, group, window, ratio, swa_page, long_page):
+        assert query is query_start_loc and seq is seq_lens
+        assert window == 4 and ratio == 2
+        builds.append(tuple(group))
+        swa, long, base = [], [], 0
+        for req, _, _, first, end, long_rows in group:
+            swa.extend(segments(swa_table, req, first, end, base, swa_page))
+            base += end - first
+            long.extend(segments(long_table, req, 0, long_rows, base, long_page))
+            base += long_rows
+        return SimpleNamespace(group=group, swa_segments=torch.tensor(swa), long_segments=torch.tensor(long))
+
+    def pack_indices(swa, swa_lens, long, long_lens, query, plan, first_req, start, output):
+        assert query is query_start_loc and first_req == plan.group[0][0]
+        assert swa_lens is None and long_lens is None
+        output.fill_(-1)
+        base = 0
+        for _, row_start, stop, first, end, long_rows in plan.group:
+            rows = slice(row_start - start, stop - start)
+            sw = swa[rows]
+            output[rows, :2] = torch.where((sw >= first) & (sw < end), sw - first + base, -1)
+            base += end - first
+            selected_long = long[rows]
+            long_valid = (selected_long >= 0) & (selected_long < long_rows)
+            output[rows, 2:4] = torch.where(long_valid, selected_long + base, -1)
+            base += long_rows
+
+    monkeypatch.setattr(dsa_v41_flashmla, "build_plan", build_plan)
+    monkeypatch.setattr(dsa_v41_flashmla, "pack_indices", pack_indices)
 
     def gather(cache, segments, out):
         gathers.append((cache is long_cache, segments))
@@ -465,6 +505,7 @@ def test_flashmla_prefill_batches_indices_and_reuses_long_kv(monkeypatch, budget
         call()
         assert launches == source_launches
         assert [is_long for is_long, _ in gathers] == [False, True, False, True]
+        assert len(builds) == 4
         return
     assert launches == [
         ([5, 6, 8], [20] * 5 + [10] * 3 + [20] * 4 + [10] * 4, [[0, 4, 5, -1], [1, -1, 7, -1], [8, -1, 15, -1]])
@@ -481,6 +522,7 @@ def test_flashmla_prefill_batches_indices_and_reuses_long_kv(monkeypatch, budget
     call()
     assert descriptors() == [swa_gather, long_gather] and len(launches) == 1
     assert gathers[0][1] is not swa_segments
+    assert len(builds) == 2
     gathers.clear()
     manager.get_simultaneous(((3, 64), torch.int32), ((budget_rows, 1), q.dtype))
     call()
