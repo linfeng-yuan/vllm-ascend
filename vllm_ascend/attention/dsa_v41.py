@@ -1371,7 +1371,12 @@ class AscendDSAV41MetadataBuilder(AttentionMetadataBuilder[AscendDSAV41Metadata]
         return req
 
     def _build_flashmla_decode_rows(
-        self, req: AscendDSAV41Metadata, *, full_graph: bool, swa_groups: list | None = None
+        self,
+        req: AscendDSAV41Metadata,
+        *,
+        full_graph: bool,
+        swa_groups: list | None = None,
+        packed_slot_groups: list | None = None,
     ) -> None:
         if (
             getattr(self.kv_cache_spec, "cache_dtype_str", None) != "dsv41_flashmla_swa_fp8_e8m0"
@@ -1419,6 +1424,11 @@ class AscendDSAV41MetadataBuilder(AttentionMetadataBuilder[AscendDSAV41Metadata]
             if swa_groups is not None and can_batch(req, self):
                 swa_groups.append((self, req, rows, write_slots))
             else:
+                if packed_slot_groups:
+                    from vllm_ascend.ops.triton.packed_cache_slot_mapping import flush_packed_cache_slot_mappings
+
+                    # Immediate SWA fallback still reads the flat slot buffer.
+                    flush_packed_cache_slot_mappings(packed_slot_groups)
                 build_swa_rows(
                     req,
                     indices,
@@ -1453,7 +1463,11 @@ class AscendDSAV41MetadataBuilder(AttentionMetadataBuilder[AscendDSAV41Metadata]
                 active_slots = common.slot_mapping[: req.num_input_tokens]
                 if self._uses_a5_packed_cache and active_slots.device.type == "npu":
                     assert self._device_backend is not None
-                    prepared_slots, prepared_flat_slots = self._device_backend.build_packed_cache_slot_mapping(
+                    prepared_slots = self._slot_mapping_2d[: req.num_input_tokens]
+                    prepared_flat_slots = self._flat_slot_mapping[: req.num_input_tokens]
+                    packed_slot_groups = kwargs.get("packed_slot_groups")
+                    launch = self._device_backend.build_packed_cache_slot_mapping
+                    args = (
                         active_slots,
                         req.positions,
                         common.query_start_loc,
@@ -1462,9 +1476,26 @@ class AscendDSAV41MetadataBuilder(AttentionMetadataBuilder[AscendDSAV41Metadata]
                         req.num_actual_tokens,
                         req.storage_block_size,
                         req.compress_ratio if compressed else 1,
-                        skip_update=kwargs.get("skip_ring_state_update", False),
-                        coordinates_output=self._slot_mapping_2d[: req.num_input_tokens],
-                        flat_output=self._flat_slot_mapping[: req.num_input_tokens],
+                    )
+                    skip_update = kwargs.get("skip_ring_state_update", False)
+                    if packed_slot_groups is not None and req.causal and req.num_prefills == 0:
+                        from vllm_ascend.ops.triton.packed_cache_slot_mapping import (
+                            PackedCacheSlotMapping,
+                            build_packed_cache_slot_mapping,
+                        )
+
+                        if launch is build_packed_cache_slot_mapping:
+                            packed_slot_groups.append(
+                                (self, PackedCacheSlotMapping(*args, skip_update, prepared_slots, prepared_flat_slots))
+                            )
+                            self.common_v41_metadata[slot_key] = req.slot_mapping = prepared_slots
+                            self.common_v41_metadata[flat_slot_key] = req.flat_slot_mapping = prepared_flat_slots
+                            return
+                    prepared_slots, prepared_flat_slots = launch(
+                        *args,
+                        skip_update=skip_update,
+                        coordinates_output=prepared_slots,
+                        flat_output=prepared_flat_slots,
                     )
                 else:
                     if compressed and req.compress_ratio != 1:
@@ -2026,7 +2057,10 @@ class AscendDSAV41SWAMetadataBuilder(AscendDSAV41AttentionMetadataBuilder):
             self._build_swa_cache(common, req, **kwargs)
         if build_query and update_cache:
             self._build_flashmla_decode_rows(
-                req, full_graph=kwargs.get("full_graph_mode", False), swa_groups=kwargs.get("flashmla_swa_groups")
+                req,
+                full_graph=kwargs.get("full_graph_mode", False),
+                swa_groups=kwargs.get("flashmla_swa_groups"),
+                packed_slot_groups=kwargs.get("packed_slot_groups"),
             )
         return req
 
