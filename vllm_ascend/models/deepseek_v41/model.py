@@ -664,12 +664,14 @@ class DeepseekV41SharedAttentionState:
         self.flashmla_prefill_epoch = object()
         self.flashmla_prefill_last_group: tuple | None = None
         self.flashmla_prefill_plans: dict[tuple, PrefillPlan] = {}
+        self.flashmla_prefill_positions: dict[tuple, tuple[torch.Tensor, torch.Tensor]] = {}
         self.flashmla_decode_long_slots: dict[tuple, torch.Tensor] = {}
 
     def reset(self):
         self.flashmla_prefill_epoch = object()
         self.flashmla_prefill_last_group = None
         self.flashmla_prefill_plans.clear()
+        self.flashmla_prefill_positions.clear()
         self.flashmla_decode_long_slots.clear()
         # Source layers overwrite the active rows before any consumer reads
         # them. Keeping the storage intact avoids replay depending on Python

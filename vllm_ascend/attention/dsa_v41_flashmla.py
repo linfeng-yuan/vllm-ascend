@@ -384,7 +384,6 @@ class AscendDSAV41FlashMLAImpl(AscendDSAV41Impl):
         from vllm_ascend.models.deepseek_v41.flashmla_kv.cache import gather
 
         swa = metadata.swa
-        positions = positions.to(torch.int32).contiguous()
         requests = swa.num_actual_reqs or swa.num_reqs
         boundaries = swa.query_start_loc_cpu[: requests + 1].tolist()
         seq_lens = swa.seq_lens_cpu[:requests].tolist()
@@ -416,6 +415,12 @@ class AscendDSAV41FlashMLAImpl(AscendDSAV41Impl):
         shared = attn.shared_state
         manager = current_workspace_manager()
         stream = torch.npu.current_stream(q.device).npu_stream
+        position_key = (stream, positions.data_ptr(), positions.shape, positions.stride(), positions.dtype)
+        position_pair = shared.flashmla_prefill_positions.get(position_key)
+        if position_pair is None:
+            position_pair = (positions, positions.to(dtype=torch.int32, memory_format=torch.contiguous_format))
+            shared.flashmla_prefill_positions[position_key] = position_pair
+        positions = position_pair[1]
         swa_page_rows = swa_cache.shape[1]
         long_page_rows = long_cache.shape[1] if long_cache is not None else 1
         plan_inputs = (swa.query_start_loc, swa.seq_lens, swa.block_table)

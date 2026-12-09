@@ -248,6 +248,9 @@ def pack_indices(swa, swa_lens, long, long_lens, query_starts, plan, first_req, 
     num_reqs = plan.geometry.shape[0]
     rows, width = output.shape
     block_q, block_k = 4, 128
+    if long is not None and rows >= 2048 and 2 <= num_reqs <= 8:
+        block_q = 8 if swa.dtype == torch.int64 or long.dtype == torch.int64 else 16
+        block_k = 256
     _pack_prefill_indices[(triton.cdiv(rows, block_q), triton.cdiv(width, block_k))](
         query_starts,
         plan.geometry,

@@ -54,10 +54,10 @@ def cache(fmt, page_rows):
     return value
 
 
-def check_prefill(ratio, page_rows, long_page_rows, window, first_req, last_req, mask_long):
+def check_prefill(ratio, page_rows, long_page_rows, window, first_req, last_req, mask_long, query_scale=1):
     from vllm_ascend.models.deepseek_v41.flashmla_kv.cache import V41_FORMAT, V41_FP4_FORMAT, gather
 
-    lengths = [1, 130, 0, 79, 514, 0, 11]
+    lengths = [q * query_scale for q in (1, 130, 0, 79, 514, 0, 11)]
     seq_lens = [31, 131072, 77, 131079, 4097, 513, 123]
     starts = list(itertools.accumulate(lengths, initial=0))
     query = torch.tensor(starts, dtype=torch.int32, device=DEVICE)
@@ -74,7 +74,8 @@ def check_prefill(ratio, page_rows, long_page_rows, window, first_req, last_req,
     base = 0
     swa = torch.full((starts[-1], window), -1, dtype=torch.int64)
     swa_lengths = torch.zeros(starts[-1], dtype=torch.int64)
-    long = torch.full((starts[-1], 513), -1, dtype=torch.int32) if ratio else None
+    long_dtype = torch.int64 if query_scale > 1 else torch.int32
+    long = torch.full((starts[-1], 513), -1, dtype=long_dtype) if ratio else None
     long_lengths = torch.zeros(starts[-1], dtype=torch.int32) if ratio and mask_long else None
     for req, (q_len, end) in enumerate(zip(lengths, seq_lens)):
         if not q_len or not first_req <= req < last_req:
@@ -144,6 +145,7 @@ def check_prefill(ratio, page_rows, long_page_rows, window, first_req, last_req,
         (1, 128, 128, 128, 1, 4, True),
         (2, 128, 64, 128, 1, 7, False),
         (128, 128, 128, 128, 0, 7, True),
+        (2, 128, 64, 128, 1, 7, True, 4),
     ],
 )
 def test_flashmla_prefill_plan_matches_packed_kv_and_indices(params):

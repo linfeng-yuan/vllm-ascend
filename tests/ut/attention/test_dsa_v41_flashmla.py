@@ -472,6 +472,7 @@ def test_flashmla_prefill_batches_indices_and_reuses_long_kv(monkeypatch, budget
         launches.clear()
         impl._prefill(attn, q, positions, metadata, swa_cache, long_cache, selected, None, projector, output)
         torch.testing.assert_close(output, q[:, 0])
+        assert len(state.flashmla_prefill_positions) == 1
 
     swa_gather = (False, [[3, 2, 4, 0], [1, 0, 3, 2], [2, 1, 4, 8], [0, 0, 1, 11]])
     long_gather = (True, [[2, 0, 2, 5], [0, 0, 1, 7], [1, 0, 2, 12], [3, 0, 2, 14]])
@@ -502,6 +503,7 @@ def test_flashmla_prefill_batches_indices_and_reuses_long_kv(monkeypatch, budget
         assert [is_long for is_long, _ in gathers] == [False, True, False, True]
         gathers.clear()
         state.reset()
+        assert not state.flashmla_prefill_positions
         call()
         assert launches == source_launches
         assert [is_long for is_long, _ in gathers] == [False, True, False, True]
@@ -519,6 +521,7 @@ def test_flashmla_prefill_batches_indices_and_reuses_long_kv(monkeypatch, budget
     assert gathers[0][1] is swa_segments
     gathers.clear()
     state.reset()
+    assert not state.flashmla_prefill_positions
     call()
     assert descriptors() == [swa_gather, long_gather] and len(launches) == 1
     assert gathers[0][1] is not swa_segments
